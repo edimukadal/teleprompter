@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>Teleprompter Saya</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Figtree:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: alat studio yang tenang dan jelas, dipakai sambil ngomong ke kamera
+   IDEA: kaca teleprompter studio TV — layar gelap, teks besar, garis baca
+   PICTURE: layar prompter itu sendiri, teks bergulir di atas kamera
+   COLOUR and TYPE: hitam studio, teks putih, aksen merah "REC"; Atkinson Hyperlegible untuk naskah
+   LAYOUT: satu kolom editor, lalu layar penuh untuk prompter */
+:root{color-scheme:dark;--bg:#0b0d10;--panel:#15191f;--line:#262c35;--ink:#f2f4f7;--mute:#9aa3af;--rec:#ff3b3b;--go:#2fd27a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Figtree",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,textarea,select{font:inherit;color:inherit}
+.wrap{max-width:720px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 16px 40px}
+h1{font-size:32px;line-height:1.05;margin:8px 0 4px;font-weight:800}
+.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+textarea{width:100%;min-height:42vh;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;font:18px/1.5 "Atkinson Hyperlegible",sans-serif;resize:vertical}
+textarea:focus,input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin:6px 2px 18px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:480px){.grid{grid-template-columns:minmax(0,1fr)}}
+.field{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.field label{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
+.field label b{color:var(--ink);font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--go)}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;font-size:15px}
+.toggle input{width:24px;height:24px;accent-color:var(--go)}
+.actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:18px}
+.btn{min-height:56px;border:0;border-radius:14px;font-weight:800;font-size:17px;cursor:pointer;padding:0 14px}
+.btn.go{background:var(--go);color:#04140b}
+.btn.rec{background:var(--rec);color:#fff}
+.btn.ghost{background:var(--panel);border:1px solid var(--line)}
+.tips{margin-top:22px;color:var(--mute);font-size:14px}
+.tips li{margin:4px 0}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+
+/* Layar prompter */
+#stage{position:fixed;inset:0;background:#000;display:none;overflow:hidden;touch-action:none}
+#stage.on{display:block}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+#stage.cam #cam{display:block}
+#shade{position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;pointer-events:none}
+#stage.cam #shade{display:block}
+#view{position:absolute;left:0;right:0;top:0;overflow:hidden}
+#scroller{will-change:transform}
+#text{margin:0 auto;font-family:"Atkinson Hyperlegible",sans-serif;font-weight:700;line-height:1.35;white-space:pre-wrap;word-wrap:break-word;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+#text.mirror{transform:scaleX(-1)}
+#text.flipv{transform:scaleY(-1)}
+#text.mirror.flipv{transform:scale(-1,-1)}
+#guide{position:absolute;left:0;right:0;height:0;border-top:2px dashed rgba(47,210,122,.7);pointer-events:none}
+#guide::before,#guide::after{content:"";position:absolute;top:-9px;border:8px solid transparent}
+#guide::before{left:4px;border-left-color:var(--go)}
+#guide::after{right:4px;border-right-color:var(--go)}
+#fadeTop{position:absolute;left:0;right:0;top:0;height:40px;background:linear-gradient(#000,transparent);pointer-events:none}
+#stage.cam #fadeTop{display:none}
+#count{position:absolute;inset:0;display:none;place-items:center;font:800 min(40vw,220px)/1 "Figtree",sans-serif;color:#fff;text-shadow:0 4px 20px #000;pointer-events:none}
+#count.on{display:grid}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:10px 10px max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;background:linear-gradient(transparent,rgba(0,0,0,.85) 30%);transition:opacity .3s}
+#bar.hide{opacity:0;pointer-events:none}
+#bar button{min-width:48px;min-height:48px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(20,24,30,.85);font-weight:800;font-size:16px;padding:0 12px;cursor:pointer}
+#bar .play{background:var(--go);color:#04140b;border:0;min-width:72px}
+#bar .recb{background:var(--rec);color:#fff;border:0}
+#spd{min-width:64px;text-align:center;font-size:14px;color:var(--mute)}
+#recdot{position:absolute;top:max(12px,env(safe-area-inset-top));right:14px;display:none;align-items:center;gap:6px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:99px;font:700 14px "Figtree"}
+#recdot.on{display:flex}
+#recdot i{width:10px;height:10px;border-radius:50%;background:var(--rec);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+#prog{position:absolute;left:0;top:0;height:3px;background:var(--go);width:0}
+/* hasil rekaman */
+#result{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
+#result.on{display:flex}
+#result video{max-width:100%;max-height:60vh;border-radius:12px;background:#111}
+#result a,#result button{min-height:52px;border-radius:14px;padding:14px 22px;font-weight:800;text-decoration:none;border:0;cursor:pointer}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222831;border:1px solid var(--line);padding:12px 16px;border-radius:12px;max-width:90vw;font-size:14px;display:none;z-index:9}
+#toast.on{display:block}
+@media(prefers-reduced-motion:reduce){#recdot i{animation:none}}
+</style>
+</head>
+<body>
+
+<main class="wrap" id="editor">
+  <h1>Teleprompter</h1>
+  <p class="sub">Tempel naskah, atur ukuran dan kecepatan, lalu tekan Mulai.</p>
+
+  <textarea id="script" aria-label="Naskah"></textarea>
+  <div class="meta"><span id="words">0 kata</span><span id="dur">± 0 menit</span></div>
+
+  <div class="grid">
+    <div class="field"><label for="size">Ukuran teks <b id="sizeV"></b></label><input type="range" id="size" min="24" max="96" step="2"></div>
+    <div class="field"><label for="speed">Kecepatan <b id="speedV"></b></label><input type="range" id="speed" min="1" max="20" step="1"></div>
+    <div class="field"><label for="width">Lebar teks <b id="widthV"></b></label><input type="range" id="width" min="50" max="100" step="5"></div>
+    <div class="field"><label for="guidePos">Posisi garis baca <b id="guideV"></b></label><input type="range" id="guidePos" min="10" max="60" step="5"></div>
+    <div class="field">
+      <div class="toggle"><span>Cermin kiri-kanan (untuk kaca prompter)</span><input type="checkbox" id="mirror"></div>
+      <div class="toggle"><span>Balik atas-bawah</span><input type="checkbox" id="flipv"></div>
+    </div>
+    <div class="field">
+      <div class="toggle"><span>Hitung mundur 3-2-1</span><input type="checkbox" id="countdown"></div>
+      <div class="toggle"><span>Rekam suara juga</span><input type="checkbox" id="audio"></div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn go" id="startBtn">▶ Mulai baca</button>
+    <button class="btn rec" id="camBtn">● Baca + rekam</button>
+  </div>
+  <p class="note" id="camNote">“Baca + rekam” menyalakan kamera depan, teks berjalan di atasnya, dan video bisa disimpan ke HP.</p>
+
+  <ul class="tips">
+    <li>Saat berjalan: <b>ketuk layar</b> untuk jeda/lanjut, <b>geser jari</b> untuk mundur/maju teks.</li>
+    <li>Garis hijau = baris yang sedang dibaca. Taruh dekat atas layar supaya mata tetap dekat kamera.</li>
+    <li>Naskah tersimpan otomatis di HP ini.</li>
+  </ul>
+</main>
+
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="shade"></div>
+  <div id="view"><div id="scroller"><div id="text"></div></div></div>
+  <div id="fadeTop"></div>
+  <div id="guide"></div>
+  <div id="prog"></div>
+  <div id="recdot"><i></i><span id="rectime">00:00</span></div>
+  <div id="count"></div>
+  <div id="bar">
+    <button id="backBtn" aria-label="Kembali">✕</button>
+    <button id="restartBtn" aria-label="Ulang dari awal">⟲</button>
+    <button id="slowBtn" aria-label="Lebih lambat">−</button>
+    <span id="spd"></span>
+    <button id="fastBtn" aria-label="Lebih cepat">+</button>
+    <button class="play" id="playBtn">▶</button>
+    <button id="smallBtn" aria-label="Teks lebih kecil">A−</button>
+    <button id="bigBtn" aria-label="Teks lebih besar">A+</button>
+    <button class="recb" id="recBtn" style="display:none">● REC</button>
+  </div>
+</div>
+
+<div id="result">
+  <video id="playback" controls playsinline></video>
+  <a id="saveLink" class="btn go" download>⬇ Simpan video ke HP</a>
+  <button class="btn ghost" id="closeResult">Tutup</button>
+</div>
+<div id="toast"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const SAMPLE="Halo semuanya! Selamat datang kembali di channel saya.\n\nHari ini saya mau berbagi tiga tips sederhana supaya video kamu terlihat lebih profesional, walaupun cuma pakai HP.\n\nPertama, cari cahaya yang bagus. Duduk menghadap jendela, jangan membelakanginya.\n\nKedua, taruh HP sejajar dengan mata, jangan dari bawah.\n\nKetiga, bicara pelan dan santai, seolah-olah kamu sedang ngobrol dengan satu teman.\n\nKalau video ini bermanfaat, jangan lupa like dan follow ya. Sampai jumpa di video berikutnya!\n\n(Ini contoh naskah — hapus dan ganti dengan naskah kamu.)";
+const defaults={script:SAMPLE,size:44,speed:6,width:90,guidePos:25,mirror:false,flipv:false,countdown:true,audio:true};
+let S={...defaults};
+try{Object.assign(S,JSON.parse(localStorage.getItem('tp-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('tp-settings',JSON.stringify(S))}catch(e){}};
+
+const inputs=['size','speed','width','guidePos'];
+const checks=['mirror','flipv','countdown','audio'];
+$('script').value=S.script;
+inputs.forEach(k=>$(k).value=S[k]);
+checks.forEach(k=>$(k).checked=!!S[k]);
+
+function labels(){
+  $('sizeV').textContent=S.size+' px';
+  $('speedV').textContent=S.speed;
+  $('widthV').textContent=S.width+'%';
+  $('guideV').textContent=S.guidePos+'% dari atas';
+  const w=(S.script.trim().match(/\S+/g)||[]).length;
+  $('words').textContent=w+' kata';
+  const m=w/140;
+  $('dur').textContent='± '+(m<1?Math.max(1,Math.round(m*60))+' detik':m.toFixed(1).replace('.',',')+' menit')+' bicara';
+}
+$('script').addEventListener('input',e=>{S.script=e.target.value;labels();save()});
+inputs.forEach(k=>$(k).addEventListener('input',e=>{S[k]=+e.target.value;labels();save()}));
+checks.forEach(k=>$(k).addEventListener('change',e=>{S[k]=e.target.checked;save()}));
+labels();
+
+function toast(msg,ms=4000){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),ms)}
+
+/* ---------- prompter ---------- */
+const stage=$('stage'),scroller=$('scroller'),text=$('text'),view=$('view');
+let y=0,playing=false,last=0,raf=0,camMode=false,stream=null,rec=null,chunks=[],recStart=0,recTimer=0,wake=null,hideTimer=0;
+const pxPerSec=()=>S.speed*S.size*0.09;
+
+function layout(){
+  text.style.fontSize=S.size+'px';
+  text.style.width=S.width+'%';
+  text.className=(S.mirror?'mirror ':'')+(S.flipv?'flipv':'');
+  const H=stage.clientHeight;
+  view.style.height=H+'px';
+  const g=H*S.guidePos/100;
+  $('guide').style.top=g+'px';
+  scroller.style.paddingTop=g+'px';
+  scroller.style.paddingBottom=H+'px';
+  $('spd').textContent='Kec. '+S.speed;
+  render();
+}
+function maxY(){return Math.max(0,text.offsetHeight)}
+function render(){
+  y=Math.min(Math.max(0,y),maxY());
+  scroller.style.transform='translateY('+(-y)+'px)';
+  $('prog').style.width=(maxY()?y/maxY()*100:0)+'%';
+}
+function tick(t){
+  if(!playing)return;
+  const dt=last?Math.min(.1,(t-last)/1000):0;last=t;
+  y+=pxPerSec()*dt;render();
+  if(y>=maxY()){setPlay(false);toast('Selesai! Tekan ⟲ untuk ulang.')}
+  else raf=requestAnimationFrame(tick);
+}
+function setPlay(p){
+  playing=p;$('playBtn').textContent=p?'❚❚':'▶';
+  cancelAnimationFrame(raf);last=0;
+  if(p)raf=requestAnimationFrame(tick);
+  showBar();
+}
+function showBar(){
+  $('bar').classList.remove('hide');clearTimeout(hideTimer);
+  if(playing)hideTimer=setTimeout(()=>$('bar').classList.add('hide'),2500);
+}
+function countdown(){
+  return new Promise(res=>{
+    if(!S.countdown)return res();
+    const c=$('count');let n=3;c.textContent=n;c.classList.add('on');
+    const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);c.classList.remove('on');res()}else c.textContent=n},1000);
+  });
+}
+async function keepAwake(){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
+
+async function open(withCam){
+  S.script=$('script').value;
+  if(!S.script.trim()){toast('Naskah masih kosong.');return}
+  text.textContent=S.script;
+  camMode=false;stage.classList.remove('cam');$('recBtn').style.display='none';
+  if(withCam){
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080}},audio:S.audio});
+      $('cam').srcObject=stream;camMode=true;stage.classList.add('cam');$('recBtn').style.display='';
+    }catch(e){
+      toast('Kamera tidak bisa dibuka di sini. Teleprompter tetap jalan — rekam pakai aplikasi kamera (lihat tips).',6000);
+    }
+  }
+  $('editor').style.display='none';stage.classList.add('on');
+  try{await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(e){}
+  keepAwake();
+  y=0;requestAnimationFrame(layout);setPlay(false);
+  if(!camMode){await countdown();setPlay(true)}
+}
+function close(){
+  setPlay(false);stopRec();
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  stage.classList.remove('on');$('editor').style.display='';
+  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+  try{wake&&wake.release()}catch(e){}
+}
+
+/* ---------- rekam ---------- */
+function pickType(){
+  const list=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  return list.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
+}
+async function startRec(){
+  if(!stream)return;
+  const type=pickType();
+  try{rec=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:8e6}:undefined)}catch(e){toast('HP ini tidak mendukung perekaman dari browser.');return}
+  chunks=[];
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=showResult;
+  y=0;render();
+  $('recBtn').textContent='■ STOP';
+  await countdown();
+  rec.start(1000);recStart=Date.now();
+  $('recdot').classList.add('on');
+  recTimer=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('rectime').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500);
+  setPlay(true);
+}
+function stopRec(){
+  if(rec&&rec.state!=='inactive')rec.stop();
+  clearInterval(recTimer);$('recdot').classList.remove('on');$('recBtn').textContent='● REC';
+}
+function showResult(){
+  setPlay(false);
+  const type=(rec&&rec.mimeType)||'video/webm';
+  const blob=new Blob(chunks,{type});
+  const url=URL.createObjectURL(blob);
+  const ext=type.includes('mp4')?'mp4':'webm';
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  $('playback').src=url;
+  $('saveLink').href=url;
+  $('saveLink').download='rekaman-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.'+ext;
+  $('result').classList.add('on');
+}
+$('closeResult').onclick=()=>{$('result').classList.remove('on');$('playback').pause()};
+$('saveLink').addEventListener('click',()=>toast('Kalau tidak ada yang terunduh, tekan lama video di atas lalu pilih “Download”.',6000));
+
+/* ---------- kontrol ---------- */
+$('startBtn').onclick=()=>open(false);
+$('camBtn').onclick=()=>open(true);
+$('backBtn').onclick=close;
+$('playBtn').onclick=e=>{e.stopPropagation();setPlay(!playing)};
+$('restartBtn').onclick=()=>{y=0;render();showBar()};
+const setSpeed=d=>{S.speed=Math.min(20,Math.max(1,S.speed+d));$('speed').value=S.speed;labels();save();$('spd').textContent='Kec. '+S.speed;showBar()};
+const setSize=d=>{const r=maxY()?y/maxY():0;S.size=Math.min(96,Math.max(24,S.size+d));$('size').value=S.size;labels();save();layout();y=r*maxY();render();showBar()};
+$('slowBtn').onclick=()=>setSpeed(-1);$('fastBtn').onclick=()=>setSpeed(1);
+$('smallBtn').onclick=()=>setSize(-4);$('bigBtn').onclick=()=>setSize(4);
+$('recBtn').onclick=()=>{rec&&rec.state==='recording'?stopRec():startRec()};
+$('bar').addEventListener('pointerdown',e=>e.stopPropagation());
+
+/* ketuk = jeda, geser = gulir manual */
+let drag=null;
+stage.addEventListener('pointerdown',e=>{drag={y0:e.clientY,yy:y,moved:false,was:playing}});
+stage.addEventListener('pointermove',e=>{
+  if(!drag)return;const dy=e.clientY-drag.y0;
+  if(Math.abs(dy)>8){if(!drag.moved&&playing){setPlay(false)}drag.moved=true}
+  if(drag.moved){y=drag.yy-dy*(S.flipv?-1:1);render()}
+});
+stage.addEventListener('pointerup',()=>{
+  if(!drag)return;
+  if(!drag.moved)setPlay(!playing);else if(drag.was)setPlay(true);
+  showBar();drag=null;
+});
+stage.addEventListener('pointercancel',()=>drag=null);
+
+document.addEventListener('keydown',e=>{
+  if(!stage.classList.contains('on'))return;
+  if(e.key===' '){e.preventDefault();setPlay(!playing)}
+  if(e.key==='ArrowUp')setSpeed(1);
+  if(e.key==='ArrowDown')setSpeed(-1);
+  if(e.key==='Escape')close();
+});
+addEventListener('resize',()=>stage.classList.contains('on')&&layout());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&stage.classList.contains('on'))keepAwake()});
+
+if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder)){
+  $('camNote').textContent='Browser ini tidak bisa merekam. “Baca + rekam” akan tetap menjalankan teleprompter saja.';
+}
+}
+</script>
+</body>
+</html>
